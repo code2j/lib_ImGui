@@ -811,12 +811,14 @@ namespace ImGui
         if (panel && panel->WasActive && !ImGui::IsMouseHoveringRect(panel->Pos, panel->Pos + panel->Size, false))
             settings_open = false;
     }
-    if (ImGui::InvisibleButton("##window_setting", ImVec2(floating_size, floating_size))) {
+    const bool opening = ImGui::InvisibleButton("##window_setting", ImVec2(floating_size, floating_size));
+    if (opening)
         settings_open = true;
-    }
     // 버튼과 패널이 같은 애니메이션 값을 사용해 전환 중 빈 프레임이 생기지 않게 한다.
     const float animation_step = ImGui::GetIO().DeltaTime / (settings_open ? 0.42f : 0.30f);
-    settings_open_progress = ImClamp(settings_open_progress + (settings_open ? animation_step : -animation_step), 0.0f, 1.0f);
+    // 클릭 프레임에는 버튼을 유지하고 패널의 실제 콘텐츠 높이를 먼저 계산한다.
+    if (!opening)
+        settings_open_progress = ImClamp(settings_open_progress + (settings_open ? animation_step : -animation_step), 0.0f, 1.0f);
     const bool hovered = ImGui::IsItemHovered();
     floating_hover += ((hovered ? 1.0f : 0.0f) - floating_hover) * (1.0f - std::exp(-10.0f * ImGui::GetIO().DeltaTime));
     const float eased = floating_hover * floating_hover * (3.0f - 2.0f * floating_hover);
@@ -844,92 +846,78 @@ namespace ImGui
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(2);
 
-    if (settings_open_progress > 0.0f) {
+    if (settings_open || settings_open_progress > 0.0f) {
         const float p = settings_open_progress;
         const float t = p * p * p * (p * (p * 6.0f - 15.0f) + 10.0f);
-        // 버튼의 중심에서 패널이 자라나며 우하단 모서리에 정착한다.
-        const ImVec2 button_center = pos + size - ImVec2(floating_margin + floating_size * 0.5f, floating_margin + floating_size * 0.5f);
+        // 레이아웃은 우하단에 고정하고 배경과 콘텐츠의 표시 영역만 펼친다.
         const ImVec2 panel_corner = pos + size - ImVec2(floating_margin, floating_margin);
-        // 먼저 가로로 펼친 뒤 세로로 확장해 버튼이 패널로 변하는 느낌을 준다.
-        const float width_t = 1.0f - (1.0f - t) * (1.0f - t);
-        const float height_t = t * t * (3.0f - 2.0f * t);
-        // 테마 카드는 고정 픽셀 크기이므로 배율이 작아도 두 카드가 들어가야 한다.
-        const float panel_width = ImMax(328.0f * scale, 296.0f + 32.0f * scale);
-        static float measured_height = 0.0f;
-        static float measured_scale = 0.0f;
-        if (measured_scale != scale) {
-            measured_scale = scale;
-            measured_height = 0.0f;
-        }
-        const float panel_height = measured_height > 0.0f ? measured_height : 440.0f * scale;
-        const float button_diameter = radius * 2.0f;
-        const ImVec2 animated_size(ImLerp(button_diameter, panel_width, width_t),
-                                   ImLerp(button_diameter, panel_height, height_t));
-        const ImVec2 animated_corner = ImLerp(button_center + ImVec2(radius, radius), panel_corner, t);
-        ImGui::SetNextWindowPos(animated_corner, ImGuiCond_Always, ImVec2(1, 1));
-        ImGui::SetNextWindowSize(animated_size);
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha);
+        ImGui::SetNextWindowPos(panel_corner, ImGuiCond_Always, ImVec2(1, 1));
+        ImGui::SetNextWindowSize(ImVec2(328.0f * scale, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 16) * scale);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, ImLerp(floating_size * 0.5f, 12.0f * scale, t));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10, 10) * scale);
         const ImVec4 window_bg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
         const float luminance = window_bg.x * 0.2126f + window_bg.y * 0.7152f + window_bg.z * 0.0722f;
         const ImVec4 panel_bg = ImLerp(window_bg, luminance < 0.5f ? ImVec4(1, 1, 1, 1) : ImVec4(1, 1, 1, 1), luminance < 0.5f ? 0.07f : 0.65f);
-        // 패널을 별도 표시 레이어에 두어 바깥 창이 포커스를 얻어도 가려지지 않게 한다.
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, panel_bg);
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, ImLerp(floating_size * 0.5f, 12.0f * scale, t));
-        ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.0f * scale);
-        ImGui::Begin("##settings_panel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoScrollbar |
-                     ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus |
-                     ImGuiWindowFlags_NoBackground);
-        // 배경과 테두리를 매 프레임 다시 그려 크기, 둥글기, 색상이 함께 변하도록 한다.
+        const float content_alpha = ImClamp((t - 0.55f) / 0.45f, 0.0f, 1.0f);
+        ImGuiWindowFlags panel_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize |
+            ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground;
+        if (!settings_open || content_alpha == 0.0f)
+            panel_flags |= ImGuiWindowFlags_NoInputs;
+        ImGui::Begin("##settings_panel", nullptr, panel_flags);
+
+        const float width_t = 1.0f - (1.0f - t) * (1.0f - t);
+        const float height_t = t * t * (3.0f - 2.0f * t);
+        const ImVec2 final_size = ImGui::GetWindowSize();
+        const ImVec2 animated_size(ImLerp(radius * 2.0f, final_size.x, width_t),
+                                   ImLerp(radius * 2.0f, final_size.y, height_t));
+        const ImVec2 panel_max = ImLerp(center + ImVec2(radius, radius), ImGui::GetWindowPos() + final_size, t);
+        const ImVec2 panel_min = panel_max - animated_size;
         ImDrawList* panel_draw = ImGui::GetWindowDrawList();
-        const ImVec2 panel_min = ImGui::GetWindowPos();
-        const ImVec2 panel_max = panel_min + ImGui::GetWindowSize();
         const float rounding = ImLerp(radius, 12.0f * scale, t);
         const ImVec4 morph_color = ImLerp(color, panel_bg, t);
-        panel_draw->PushClipRect(panel_min, panel_max, false);
-        panel_draw->AddRectFilled(panel_min, panel_max, ImGui::GetColorU32(morph_color), rounding);
-        const ImVec4 border = ImGui::GetStyleColorVec4(ImGuiCol_Border);
-        panel_draw->AddRect(panel_min + ImVec2(0.5f, 0.5f) * scale,
-                            panel_max - ImVec2(0.5f, 0.5f) * scale,
-                            ImGui::GetColorU32(ImLerp(base, border, t)), rounding, 0, scale);
-        panel_draw->PopClipRect();
-            const float content_alpha = ImClamp((t - 0.55f) / 0.45f, 0.0f, 1.0f);
-            ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * content_alpha);
-            ImGui::TextUnformatted("Settings");
-            ImGui::SameLine(ImGui::GetWindowWidth() - 16.0f * scale - 28.0f * scale);
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-            if (ImGui::Button(ICON_MD_CLOSE "##close_settings", ImVec2(28.0f, 28.0f) * scale)) settings_open = false;
-            ImGui::PopStyleVar();
-            ImGui::PopStyleColor(3);
-            ImGui::TextUnformatted("Menu");
-            ImGui::Separator();
-            bool config_changed = false;
-            config_changed |= ImGui::MenuItem(ICON_MD_DEPLOYED_CODE "  3D Viewport", nullptr, &ImGui::open_viewport);
-            config_changed |= ImGui::MenuItem(ICON_MD_SUBJECT "  Log", nullptr, &ImGui::show_log_window);
-            config_changed |= ImGui::MenuItem(ICON_MD_TUNE "  Style Editor", nullptr, &ImGui::show_style_edit);
-            config_changed |= ImGui::MenuItem(ICON_MD_POSITION_TOP_RIGHT "  System HUD", nullptr, &ImGui::show_system_hud);
-            ImGui::Spacing();
-            ImGui::TextUnformatted("Theme");
-            ImGui::Separator();
-            if (ImGui::ThemeSelector(&ImGui::theme_id)) {
-                ImGui::flag_change_thema = true;
-                config_changed = true;
-            }
-            if (config_changed && ImGui::GetIO().IniFilename)
-                ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
-            // 마지막 항목까지의 실제 높이에 하단 여백을 더해 다음 프레임의 크기로 사용한다.
-            if (settings_open && settings_open_progress >= 1.0f)
-                measured_height = ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y + 16.0f * scale;
+        if (p > 0.0f) {
+            panel_draw->PushClipRect(panel_min, panel_max, false);
+            panel_draw->AddRectFilled(panel_min, panel_max, ImGui::GetColorU32(morph_color), rounding);
+            const ImVec4 border = ImGui::GetStyleColorVec4(ImGuiCol_Border);
+            panel_draw->AddRect(panel_min + ImVec2(0.5f, 0.5f) * scale,
+                                panel_max - ImVec2(0.5f, 0.5f) * scale,
+                                ImGui::GetColorU32(ImLerp(base, border, t)), rounding, 0, scale);
+            panel_draw->PopClipRect();
+        }
+        ImGui::PushClipRect(panel_min, panel_max, true);
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * content_alpha);
+        ImGui::TextUnformatted("Settings");
+        ImGui::SameLine(ImGui::GetWindowWidth() - 16.0f * scale - 28.0f * scale);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+        if (ImGui::Button(ICON_MD_CLOSE "##close_settings", ImVec2(28.0f, 28.0f) * scale)) settings_open = false;
         ImGui::PopStyleVar();
+        ImGui::PopStyleColor(3);
+        ImGui::TextUnformatted("Menu");
+        ImGui::Separator();
+        bool config_changed = false;
+        config_changed |= ImGui::MenuItem(ICON_MD_DEPLOYED_CODE "  3D Viewport", nullptr, &ImGui::open_viewport);
+        config_changed |= ImGui::MenuItem(ICON_MD_SUBJECT "  Log", nullptr, &ImGui::show_log_window);
+        config_changed |= ImGui::MenuItem(ICON_MD_TUNE "  Style Editor", nullptr, &ImGui::show_style_edit);
+        config_changed |= ImGui::MenuItem(ICON_MD_POSITION_TOP_RIGHT "  System HUD", nullptr, &ImGui::show_system_hud);
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Theme");
+        ImGui::Separator();
+        if (ImGui::ThemeSelector(&ImGui::theme_id)) {
+            ImGui::flag_change_thema = true;
+            config_changed = true;
+        }
+        if (config_changed && ImGui::GetIO().IniFilename)
+            ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+        ImGui::PopStyleVar();
+        ImGui::PopClipRect();
         ImGui::End();
-        ImGui::PopStyleVar(6);
-        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
     }
 
     }
