@@ -53,7 +53,12 @@ int main(int argc, char **argv) {
                 static bool is_t = false;
                 if (ImGui::Toggle("토글", &is_t)) {}
 
-                float btn_width = ImGui::GetContentRegionAvail().x / 4.15f;
+                const float available = ImGui::GetContentRegionAvail().x;
+                const float gap = ImGui::GetStyle().ItemSpacing.x;
+                const float min_width = ImGui::CalcTextSize("알림").x + 2 * ImGui::GetStyle().FramePadding.x;
+                const int columns = available >= 4 * min_width + 3 * gap ? 4 :
+                                    available >= 2 * min_width + gap ? 2 : 1;
+                const float btn_width = std::max(min_width, (available - (columns - 1) * gap) / columns);
                 ImGui::PushStyleColor(ImGuiCol_Button,        IM_COL32(100, 141, 222, 255)); // 기본
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(120, 161, 242, 255)); // 호버 (밝게)
                 ImGui::PushStyleColor(ImGuiCol_ButtonActive,  IM_COL32( 80, 121, 202, 255)); // 클릭 (어둡게)
@@ -61,7 +66,7 @@ int main(int argc, char **argv) {
                     ImGui::NotifyInfo("정보 메세지 표시");
                 }
                 ImGui::PopStyleColor(3);
-                ImGui::SameLine();
+                if (1 % columns != 0) ImGui::SameLine();
 
                 ImGui::PushStyleColor(ImGuiCol_Button,        IM_COL32( 46, 160,  67, 255)); // 기본
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32( 66, 180,  87, 255)); // 호버 (밝게)
@@ -70,7 +75,7 @@ int main(int argc, char **argv) {
                     ImGui::NotifySucc("성공 메세지 표시");
                 }
                 ImGui::PopStyleColor(3);
-                ImGui::SameLine();
+                if (2 % columns != 0) ImGui::SameLine();
 
                 ImGui::PushStyleColor(ImGuiCol_Button,        IM_COL32(227, 179,  65, 255)); // 기본
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(247, 199,  85, 255)); // 호버 (밝게)
@@ -79,7 +84,7 @@ int main(int argc, char **argv) {
                     ImGui::NotifyWarn("경고 메세지 표시");
                 }
                 ImGui::PopStyleColor(3);
-                ImGui::SameLine();
+                if (3 % columns != 0) ImGui::SameLine();
 
                 ImGui::PushStyleColor(ImGuiCol_Button,        IM_COL32(224, 108, 117, 255)); // 기본
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(244, 128, 137, 255)); // 호버 (밝게)

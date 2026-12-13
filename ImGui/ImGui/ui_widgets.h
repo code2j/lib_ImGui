@@ -20,6 +20,10 @@ namespace ImGui
     // ====================================================
     // Widget: Button
     // ====================================================
+    // All custom widget measurements are designed at 20 px. GetFontSize includes DPI.
+    inline constexpr float WidgetDesignFontSize = 20.0f;
+    inline float GetWidgetScale() { return GetFontSize() / WidgetDesignFontSize; }
+
     bool IconButton(const char* label, const ImVec2& size_arg, ImGuiButtonFlags flags);
 
     // ====================================================

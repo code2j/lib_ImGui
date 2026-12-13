@@ -45,7 +45,7 @@ bool ImGui::BubbleTabs(const char* id, const char* const labels[], int count, in
     const ImGuiID initId = ImHashStr("init", 0, storageId);
     PushID(id);
     PushStyleVar(ImGuiStyleVar_FrameRounding, 100.0f);
-    PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(18.0f, 7.0f));
+    PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(18.0f, 7.0f) * GetWidgetScale());
     PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
     PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
     PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
@@ -253,46 +253,7 @@ void ImGui::EndCollapsingHeader()
 
 bool ImGui::IconButton(const char* label, const ImVec2& size_arg, ImGuiButtonFlags flags)
 {
-    ImGuiWindow* window = GetCurrentWindow();
-    if (window->SkipItems)
-        return false;
-
-    ImGuiContext& g = *GImGui;
-    const ImGuiStyle& style = g.Style;
-    const ImGuiID id = window->GetID(label);
-    const ImVec2 label_size = CalcTextSize(label, NULL, true);
-
-    ImVec2 pos = window->DC.CursorPos;
-    if ((flags & ImGuiButtonFlags_AlignTextBaseLine) && style.FramePadding.y < window->DC.CurrLineTextBaseOffset) // Try to vertically align buttons that are smaller/have no padding so that text baseline matches (bit hacky, since it shouldn't be a flag)
-        pos.y += window->DC.CurrLineTextBaseOffset - style.FramePadding.y;
-    ImVec2 size = CalcItemSize(size_arg, label_size.x + style.FramePadding.x * 2.0f, label_size.y + style.FramePadding.y * 2.0f);
-
-    const ImRect bb(pos, pos + size);
-    ItemSize(size, style.FramePadding.y);
-    if (!ItemAdd(bb, id))
-        return false;
-
-    bool hovered, held;
-    bool pressed = ButtonBehavior(bb, id, &hovered, &held, flags);
-
-    // Render
-    const ImU32 col = GetColorU32((held && hovered) ? ImGuiCol_ButtonActive : hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
-    RenderNavCursor(bb, id);
-    RenderFrame(bb.Min, bb.Max, col, true, style.FrameRounding);
-
-    if (g.LogEnabled)
-        LogSetNextTextDecoration("[", "]");
-
-    // PushStyleColor(ImGuiCol_Text, IM_COL32(228, 228, 230, 255));
-    RenderTextClipped(bb.Min + style.FramePadding, bb.Max - style.FramePadding, label, NULL, &label_size, style.ButtonTextAlign, &bb);
-    // PopStyleColor();
-
-    // Automatically close popups
-    //if (pressed && !(flags & ImGuiButtonFlags_DontClosePopups) && (window->Flags & ImGuiWindowFlags_Popup))
-    //    CloseCurrentPopup();
-
-    IMGUI_TEST_ENGINE_ITEM_INFO(id, label, g.LastItemData.StatusFlags);
-    return pressed;
+    return ButtonEx(label, size_arg, flags);
 }
 
 bool ImGui::Check(const char* label, bool* v)
@@ -679,7 +640,7 @@ static bool _inputnum_(const char* label, ImGuiDataType data_type, void* p_data,
         PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(125, 125, 125, 30));
         PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
-        if (IconButton("<", ImVec2(button_size, button_size), ImGuiButtonFlags_None))
+        if (ButtonEx("<", ImVec2(button_size, button_size), ImGuiButtonFlags_None))
         {
             DataTypeApplyOp(data_type, '-', p_data, p_data, g.IO.KeyCtrl && p_step_fast ? p_step_fast : p_step);
             value_changed = true;
@@ -742,7 +703,7 @@ static bool _inputnum_(const char* label, ImGuiDataType data_type, void* p_data,
         PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(125, 125, 125, 30));
         PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
-        if (IconButton(">", ImVec2(button_size, button_size), ImGuiButtonFlags_None))
+        if (ButtonEx(">", ImVec2(button_size, button_size), ImGuiButtonFlags_None))
         {
             DataTypeApplyOp(data_type, '+', p_data, p_data, g.IO.KeyCtrl && p_step_fast ? p_step_fast : p_step);
             value_changed = true;
@@ -1002,6 +963,7 @@ bool ImGui::List(const char* label, int* current_item, const char* const items[]
 bool ImGui::List(const char* label, int* current_item, const char* (*getter)(void* user_data, int idx), void* user_data, int items_count, int height_in_items)
 {
     ImGuiContext& g = *GImGui;
+    const float scale = GetWidgetScale();
 
     // Calculate size from "height_in_items"
     if (height_in_items < 0)
@@ -1039,13 +1001,13 @@ bool ImGui::List(const char* label, int* current_item, const char* (*getter)(voi
             PopStyleColor();
 
             // 드롭다운과 같은 체크 표시를 위해 오른쪽 영역을 확보한다.
-            const float marker_width = 24.0f;
+            const float marker_width = 24.0f * scale;
             const ImVec2 text_max(item_pos.x + ImMax(0.0f, item_width - marker_width), item_pos.y + item_height);
             RenderTextClipped(item_pos, text_max, item_text, FindRenderedTextEnd(item_text), NULL);
             if (i == *current_item)
             {
-                const ImVec2 check_pos(item_pos.x + item_width - marker_width, item_pos.y + (item_height - 14.0f) * 0.5f);
-                RenderCheckMark(GetWindowDrawList(), check_pos, GetColorU32(ImGuiCol_Text), 14.0f);
+                const ImVec2 check_pos(item_pos.x + item_width - marker_width, item_pos.y + (item_height - 14.0f * scale) * 0.5f);
+                RenderCheckMark(GetWindowDrawList(), check_pos, GetColorU32(ImGuiCol_Text), 14.0f * scale);
             }
             if (item_selected)
                 SetItemDefaultFocus();
@@ -1061,6 +1023,7 @@ bool ImGui::List(const char* label, int* current_item, const char* (*getter)(voi
 
 bool ImGui::_dropdown_(const char *label, int *current_item, const char *(*getter)(void *user_data, int idx), void *user_data, int items_count, int popup_max_height_in_items)
 {
+    const float scale = GetWidgetScale();
     bool is_dark = true;
     ImVec4 bg_color = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
     if (bg_color.x > (200.f/255.0f) && bg_color.y > (200.f/255.0f) && bg_color.z > (200.f/255.0f) && bg_color.w > (200.f/255.0f))
@@ -1173,13 +1136,13 @@ bool ImGui::_dropdown_(const char *label, int *current_item, const char *(*gette
             RenderTextClippedEx(window->DrawList, preview_min, preview_max, preview_value, NULL, NULL);
 
         const ImVec2 center(combo_bb.Max.x - arrow_width * 0.5f, combo_bb.GetCenter().y);
-        const float chevron_size = 5.0f;
+        const float chevron_size = 5.0f * scale;
         const ImVec2 points[3] = {
             ImVec2(center.x - chevron_size, center.y - chevron_size * 0.4f),
             ImVec2(center.x, center.y + chevron_size * 0.6f),
             ImVec2(center.x + chevron_size, center.y - chevron_size * 0.4f)
         };
-        window->DrawList->AddPolyline(points, 3, GetColorU32(ImGuiCol_Text), 0, 2.0f);
+        window->DrawList->AddPolyline(points, 3, GetColorU32(ImGuiCol_Text), 0, 2.0f * scale);
     }
 
     if (!combo_started)
@@ -1226,7 +1189,7 @@ bool ImGui::_dropdown_(const char *label, int *current_item, const char *(*gette
             // 변수 이름 중복(위의 pos)을 피하기 위해 item_pos로 변경
             ImVec2 item_pos = ImGui::GetCursorScreenPos();
             float avail_width = ImGui::GetContentRegionAvail().x;
-            float item_height = ImGui::GetTextLineHeight() + 16.0f;
+            float item_height = ImGui::GetTextLineHeight() + 16.0f * scale;
 
             if (Selectable("##item", item_selected, ImGuiSelectableFlags_None, ImVec2(0, item_height)))
             {
@@ -1238,16 +1201,16 @@ bool ImGui::_dropdown_(const char *label, int *current_item, const char *(*gette
             int alpha_255 = (int)(255.0f * anim_t);
 
             // 텍스트 렌더링 (Alpha 적용)
-            ImVec2 text_pos = ImVec2(item_pos.x + 10.0f, item_pos.y + (item_height - ImGui::GetTextLineHeight()) * 0.5f);
+            ImVec2 text_pos = ImVec2(item_pos.x + 10.0f * scale, item_pos.y + (item_height - ImGui::GetTextLineHeight()) * 0.5f);
             ImU32 text_col = is_dark ? IM_COL32(230, 230, 230, alpha_255) : IM_COL32(40, 40, 25, alpha_255);
             ImGui::GetWindowDrawList()->AddText(text_pos, text_col, item_text);
 
             // 체크마크 렌더링 (Alpha 적용)
             if (item_selected)
             {
-                ImVec2 check_pos = ImVec2(item_pos.x + avail_width - 24.0f, item_pos.y + (item_height - 14.0f) * 0.5f);
+                ImVec2 check_pos = ImVec2(item_pos.x + avail_width - 24.0f * scale, item_pos.y + (item_height - 14.0f * scale) * 0.5f);
                 ImU32 check_col = is_dark ? IM_COL32(255, 255, 255, alpha_255) : IM_COL32(40, 40, 25, alpha_255);
-                ImGui::RenderCheckMark(ImGui::GetWindowDrawList(), check_pos, check_col, 14.0f);
+                ImGui::RenderCheckMark(ImGui::GetWindowDrawList(), check_pos, check_col, 14.0f * scale);
                 PopStyleColor(3);
             }
             else
@@ -1449,8 +1412,9 @@ bool ImGui::_sliderange_(const char *label, ImGuiDataType data_type, void *p_min
     if (!ImGui::ItemAdd(total_bb, id, &frame_bb, ImGuiItemFlags_Inputable))
         return false;
 
-    float grab_width = ImMin(12.0f, w * 0.5f);
-    float track_height = 4.0f;
+    const float scale = GetWidgetScale();
+    float grab_width = ImMin(12.0f * scale, w * 0.5f);
+    float track_height = 4.0f * scale;
     float track_x0 = frame_bb.Min.x + grab_width * 0.5f;
     float track_x1 = frame_bb.Max.x - grab_width * 0.5f;
     float track_w = ImMax(0.5f, track_x1 - track_x0);
@@ -1475,14 +1439,14 @@ bool ImGui::_sliderange_(const char *label, ImGuiDataType data_type, void *p_min
     int active_grab = storage->GetInt(id, 0);
     ImGuiID offset_id = id + 1;
 
-    const float bubble_height = ImMax(value_height + 6.0f, 18.0f);
+    const float bubble_height = ImMax(value_height + 6.0f * scale, 18.0f * scale);
     const float bubble_y = frame_bb.GetCenter().y;
     char min_buf[64], max_buf[64];
     auto update_bubbles = [&](ImRect& left, ImRect& right) {
         DataTypeFormatString(min_buf, IM_COUNTOF(min_buf), data_type, p_min, format);
         DataTypeFormatString(max_buf, IM_COUNTOF(max_buf), data_type, p_max, format);
-        const float left_width = ImMin(w * 0.5f, ImMax(bubble_height, g.Font->CalcTextSizeA(value_height, FLT_MAX, 0.0f, min_buf).x + 16.0f));
-        const float right_width = ImMin(w * 0.5f, ImMax(bubble_height, g.Font->CalcTextSizeA(value_height, FLT_MAX, 0.0f, max_buf).x + 16.0f));
+        const float left_width = ImMin(w * 0.5f, ImMax(bubble_height, g.Font->CalcTextSizeA(value_height, FLT_MAX, 0.0f, min_buf).x + 16.0f * scale));
+        const float right_width = ImMin(w * 0.5f, ImMax(bubble_height, g.Font->CalcTextSizeA(value_height, FLT_MAX, 0.0f, max_buf).x + 16.0f * scale));
         float left_min = ImClamp(left_x - left_width * 0.5f, frame_bb.Min.x, frame_bb.Max.x - left_width);
         float right_min = ImClamp(right_x - right_width * 0.5f, frame_bb.Min.x, frame_bb.Max.x - right_width);
         if (left_min + left_width > right_min) {
@@ -1696,8 +1660,9 @@ bool ImGui::_slider_(const char* label, ImGuiDataType data_type, void* p_data, c
 
     const float track_y = std::floor(frame_bb.GetCenter().y + 0.5f);
     const float value_height = g.FontSize * 0.85f;
-    const float bubble_padding_x = 8.0f;
-    const float bubble_height = ImMax(value_height + 6.0f, 18.0f);
+    const float scale = GetWidgetScale();
+    const float bubble_padding_x = 8.0f * scale;
+    const float bubble_height = ImMax(value_height + 6.0f * scale, 18.0f * scale);
     DataTypeFormatString(value_buf, IM_COUNTOF(value_buf), data_type, p_data, format);
     auto bubble_width_for_value = [&]() {
         const float text_width = g.Font->CalcTextSizeA(value_height, FLT_MAX, 0.0f, value_buf).x;
@@ -1799,7 +1764,7 @@ bool ImGui::_slider_(const char* label, ImGuiDataType data_type, void* p_data, c
     // ==========================================
     RenderNavCursor(frame_bb, id);
 
-    float track_height = 4.0f;
+    float track_height = 4.0f * scale;
     ImVec2 track_min = ImVec2(frame_bb.Min.x, track_y - track_height * 0.5f);
     ImVec2 track_max = ImVec2(frame_bb.Max.x, track_y + track_height * 0.5f);
 
@@ -1972,19 +1937,20 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
     const ImGuiStyle& style = g.Style;
     const ImGuiID id = window->GetID(str_id);
 
-    float circle_radius = 12.0f; // 원의 반지름
-    float line_thickness = 4.0f; // 연결 선의 두께
-    float line_gap = 6.0f;       // 원과 선 사이의 간격
+    const float scale = GetWidgetScale();
+    float circle_radius = 12.0f * scale; // 원의 반지름
+    float line_thickness = 4.0f * scale; // 연결 선의 두께
+    float line_gap = 6.0f * scale;       // 원과 선 사이의 간격
 
     // 텍스트 높이 계산
     float text_height = g.FontSize * 2.5f;
-    float content_height = circle_radius * 2.0f + 10.0f + text_height;
+    float content_height = circle_radius * 2.0f + 10.0f * scale + text_height;
 
     // 가용 공간 가져오기
     ImVec2 avail = GetContentRegionAvail();
 
     // 1. 최대 너비 설정
-    float max_width = num_steps * 120.0f;
+    float max_width = num_steps * 120.0f * scale;
     float content_width = (avail.x < max_width) ? avail.x : max_width;
 
     // 2. 오프셋 계산
@@ -1999,10 +1965,10 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
         return false;
 
     // 배치 좌표 계산
-    float usable_width = content_width - (circle_radius * 2.0f) - 40.0f;
-    float start_x = frame_bb.Min.x + offset_x + 20.0f + circle_radius;
-    float start_y = frame_bb.Min.y + circle_radius + 5.0f;
-    float step_spacing = usable_width / (float)(num_steps - 1);
+    float usable_width = content_width - (circle_radius * 2.0f) - 40.0f * scale;
+    float start_x = frame_bb.Min.x + offset_x + 20.0f * scale + circle_radius;
+    float start_y = frame_bb.Min.y + circle_radius + 5.0f * scale;
+    float step_spacing = num_steps > 1 ? ImMax(0.0f, usable_width) / (num_steps - 1) : 0.0f;
 
     bool value_changed = false;
     ImDrawList* draw_list = window->DrawList;
@@ -2091,8 +2057,8 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
 
         // 클릭 영역
         ImRect circle_bb(
-            ImVec2(center.x - circle_radius - 10.0f, center.y - circle_radius - 10.0f),
-            ImVec2(center.x + circle_radius + 10.0f, center.y + circle_radius + 10.0f)
+            ImVec2(center.x - circle_radius - 10.0f * scale, center.y - circle_radius - 10.0f * scale),
+            ImVec2(center.x + circle_radius + 10.0f * scale, center.y + circle_radius + 10.0f * scale)
         );
 
         bool hovered, held;
@@ -2119,7 +2085,7 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
         ImU32 current_circle_col = GetColorU32(final_circle_col_v);
 
         // 활성화/클릭 스케일(크기 변화) 연출: 활성화될 때 살짝 커졌다가 정착
-        float current_radius = circle_radius + (anim_t * 1.5f);
+        float current_radius = circle_radius + (anim_t * 1.5f * scale);
         if (held && hovered) current_radius -= 1.0f; // 누르는 동안 살짝 작아짐
 
         // 원 그리기
@@ -2128,10 +2094,10 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
         // 체크 아이콘 드로잉 애니메이션 (anim_t 진행도에 맞춰 선이 그려짐)
         if (anim_t)
         {
-            float check_thickness = 2.5f;
-            ImVec2 p1 = ImVec2(center.x - 5.0f, center.y + 1.0f);
-            ImVec2 p2 = ImVec2(center.x - 1.5f, center.y + 4.5f);
-            ImVec2 p3 = ImVec2(center.x + 5.5f, center.y - 3.5f);
+            float check_thickness = 2.5f * scale;
+            ImVec2 p1 = ImVec2(center.x - 5.0f * scale, center.y + 1.0f * scale);
+            ImVec2 p2 = ImVec2(center.x - 1.5f * scale, center.y + 4.5f * scale);
+            ImVec2 p3 = ImVec2(center.x + 5.5f * scale, center.y - 3.5f * scale);
 
             // 획 그려지는 애니메이션 (0.1 ~ 0.5 구간: p1->p2, 0.5 ~ 1.0 구간: p2->p3)
             float check_t = ImClamp((anim_t - 0.1f) / 0.9f, 0.0f, 1.0f);
@@ -2158,7 +2124,7 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
         if (step_labels && step_labels[i])
         {
             const char* text = step_labels[i];
-            ImVec2 text_pos = ImVec2(center.x, center.y + circle_radius + 12.0f);
+            ImVec2 text_pos = ImVec2(center.x, center.y + circle_radius + 12.0f * scale);
 
             ImU32 current_text_col = GetColorU32(ImLerp(
                 ColorConvertU32ToFloat4(text_inactive_col),
@@ -2175,7 +2141,7 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
 
                 draw_list->AddText(ImVec2(center.x - line_size.x * 0.5f, text_pos.y), current_text_col, line_start, line_end);
 
-                text_pos.y += g.FontSize + 2.0f;
+                text_pos.y += g.FontSize + 2.0f * scale;
                 if (*line_end == '\0') break;
 
                 line_start = line_end + 1;
@@ -2190,7 +2156,8 @@ bool ImGui::StatusStepBar(const char *str_id, int *current_step, const char **st
 bool ImGui::Joystic(ImVec2* out)
 {
     // 1. 패드 기본 설정
-    ImVec2 pad_size(200.0f, 200.0f);
+    const float scale = GetWidgetScale();
+    ImVec2 pad_size(200.0f * scale, 200.0f * scale);
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
 
@@ -2202,10 +2169,10 @@ bool ImGui::Joystic(ImVec2* out)
     ImVec2 center = ImVec2(p.x + pad_size.x * 0.5f, p.y + pad_size.y * 0.5f);
 
     // 반지름 정의
-    float outer_ring_radius = pad_size.x * 0.5f - 5.0f;  // Yaw 링 외각
-    float inner_ring_radius = outer_ring_radius - 20.0f; // Yaw 링 내각
-    float move_radius = inner_ring_radius - 2.0f;        // XY 이동 제한 영역
-    float handle_radius = 12.0f;                         // 중앙 작은 원(핸들)의 클릭 히트박스 반지름
+    float outer_ring_radius = pad_size.x * 0.5f - 5.0f * scale;  // Yaw 링 외각
+    float inner_ring_radius = outer_ring_radius - 20.0f * scale; // Yaw 링 내각
+    float move_radius = inner_ring_radius - 2.0f * scale;        // XY 이동 제한 영역
+    float handle_radius = 12.0f * scale;                         // 중앙 작은 원(핸들)의 클릭 히트박스 반지름
 
     ImVec2 handle_pos = center;
     float output_x = 0.0f;
@@ -2226,7 +2193,7 @@ bool ImGui::Joystic(ImVec2* out)
                                      (m_pos.y - center.y) * (m_pos.y - center.y));
 
         // 핸들 영역(작은 원) 내부를 클릭했을 때만 드래그 허용
-        if (dist_to_handle <= handle_radius + 3.0f) { // 약간의 판정 여유(+3.0f) 부여
+        if (dist_to_handle <= handle_radius + 3.0f * scale) { // 약간의 판정 여유(+3.0f) 부여
             is_dragging_handle = true;
             drag_start_mouse_pos = m_pos; // 첫 클릭 위치 기록 (상대 이동용)
         } else {
@@ -2287,21 +2254,21 @@ bool ImGui::Joystic(ImVec2* out)
     // 그래픽 렌더링
     // -------------------------------------------------------------
     // 1. 배경 패드 (4각형)
-    draw_list->AddRectFilled(p, ImVec2(p.x + pad_size.x, p.y + pad_size.y), IM_COL32(35, 35, 38, 255), 10.0f);
-    draw_list->AddRect(p, ImVec2(p.x + pad_size.x, p.y + pad_size.y), IM_COL32(70, 70, 80, 255), 10.0f, 0, 1.5f);
+    draw_list->AddRectFilled(p, ImVec2(p.x + pad_size.x, p.y + pad_size.y), IM_COL32(35, 35, 38, 255), 10.0f * scale);
+    draw_list->AddRect(p, ImVec2(p.x + pad_size.x, p.y + pad_size.y), IM_COL32(70, 70, 80, 255), 10.0f * scale, 0, 1.5f * scale);
 
     // 2. XY 이동 가이드 영역 (큰 원)
     draw_list->AddCircleFilled(center, move_radius, IM_COL32(45, 45, 50, 255), 64);
     draw_list->AddCircle(center, move_radius, IM_COL32(80, 80, 90, 255), 64, 1.0f);
 
     // 3. 십자 가이드선
-    draw_list->AddLine(ImVec2(center.x - 8.0f, center.y), ImVec2(center.x + 8.0f, center.y), IM_COL32(100, 100, 100, 255));
-    draw_list->AddLine(ImVec2(center.x, center.y - 8.0f), ImVec2(center.x, center.y + 8.0f), IM_COL32(100, 100, 100, 255));
+    draw_list->AddLine(ImVec2(center.x - 8.0f * scale, center.y), ImVec2(center.x + 8.0f * scale, center.y), IM_COL32(100, 100, 100, 255));
+    draw_list->AddLine(ImVec2(center.x, center.y - 8.0f * scale), ImVec2(center.x, center.y + 8.0f * scale), IM_COL32(100, 100, 100, 255));
 
     // 4. 중앙 작은 원 (조이스틱 핸들)
     ImU32 handle_color = is_dragging_handle ? IM_COL32(66, 150, 250, 255) : IM_COL32(200, 200, 200, 255);
     draw_list->AddCircleFilled(handle_pos, handle_radius, handle_color);
-    draw_list->AddCircle(handle_pos, handle_radius, IM_COL32(255, 255, 255, 255), 0, 1.5f);
+    draw_list->AddCircle(handle_pos, handle_radius, IM_COL32(255, 255, 255, 255), 0, 1.5f * scale);
 
     // -------------------------------------------------------------
     // 패드 내부 하단 중앙에 가로 텍스트 정렬
@@ -2313,15 +2280,15 @@ bool ImGui::Joystic(ImVec2* out)
 
     // 패드 하단 중앙 위치 계산 (패드 바닥에서 10px 위)
     float text_x = center.x - (text_size.x * 0.5f);
-    float text_y = p.y + pad_size.y - text_size.y - 5.0f;
+    float text_y = p.y + pad_size.y - text_size.y - 5.0f * scale;
     ImVec2 text_pos = ImVec2(text_x, text_y);
 
     // 반투명 패널 (가독성 보장)
     draw_list->AddRectFilled(
-        ImVec2(text_pos.x - 6.0f, text_pos.y - 2.0f),
-        ImVec2(text_pos.x + text_size.x + 6.0f, text_pos.y + text_size.y + 2.0f),
+        ImVec2(text_pos.x - 6.0f * scale, text_pos.y - 2.0f * scale),
+        ImVec2(text_pos.x + text_size.x + 6.0f * scale, text_pos.y + text_size.y + 2.0f * scale),
         IM_COL32(20, 20, 22, 100),
-        4.0f
+        4.0f * scale
     );
 
     // 텍스트 출력
@@ -2362,11 +2329,12 @@ bool ImGui::ThemeSelector(int* current_theme)
     };
 
     // 카드 크기 설정
-    const ImVec2 card_size(140.0f, 130.0f);
-    const float preview_h = 90.0f; // 상단 미리보기 영역 높이
-    const float rounding = 8.0f;
+    const float scale = GetWidgetScale();
+    const ImVec2 card_size(140.0f * scale, 130.0f * scale);
+    const float preview_h = 90.0f * scale; // 상단 미리보기 영역 높이
+    const float rounding = 8.0f * scale;
 
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(16.0f, 10.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(16.0f * scale, 10.0f * scale));
 
     for (int i = 0; i < 2; i++)
     {
@@ -2404,52 +2372,52 @@ bool ImGui::ThemeSelector(int* current_theme)
         ImU32 border_col = is_selected ? theme.PrimaryColor : (hovered ? IM_COL32(0, 0, 0, 0) : IM_COL32(0, 0, 0, 0));
 
         window->DrawList->AddRectFilled(bb.Min, bb.Max, card_bg, rounding);
-        window->DrawList->AddRect(bb.Min, bb.Max, border_col, rounding, 0, is_selected ? 2.0f : 1.0f);
+        window->DrawList->AddRect(bb.Min, bb.Max, border_col, rounding, 0, is_selected ? 2.0f * scale : 1.0f);
 
         // ==========================================
         // 2. 미니 UI 미리보기 (상단)
         // ==========================================
-        ImVec2 p_min = ImVec2(bb.Min.x + 2.0f, bb.Min.y + 2.0f);
-        ImVec2 p_max = ImVec2(bb.Max.x - 2.0f, bb.Min.y + preview_h);
+        ImVec2 p_min = ImVec2(bb.Min.x + 2.0f * scale, bb.Min.y + 2.0f * scale);
+        ImVec2 p_max = ImVec2(bb.Max.x - 2.0f * scale, bb.Min.y + preview_h);
 
         // 미리보기 전체 배경
-        window->DrawList->AddRectFilled(p_min, p_max, theme.BgColor, rounding - 2.0f, ImDrawFlags_RoundCornersTop);
+        window->DrawList->AddRectFilled(p_min, p_max, theme.BgColor, rounding - 2.0f * scale, ImDrawFlags_RoundCornersTop);
 
         // 가짜 UI: 상단 헤더 (Header)
-        ImVec2 header_p_max = ImVec2(p_max.x, p_min.y + 16.0f);
-        window->DrawList->AddRectFilled(p_min, header_p_max, theme.PanelColor, rounding - 2.0f, ImDrawFlags_RoundCornersTop);
+        ImVec2 header_p_max = ImVec2(p_max.x, p_min.y + 16.0f * scale);
+        window->DrawList->AddRectFilled(p_min, header_p_max, theme.PanelColor, rounding - 2.0f * scale, ImDrawFlags_RoundCornersTop);
         // 헤더 안의 가짜 텍스트 (타이틀)
-        window->DrawList->AddRectFilled(ImVec2(p_min.x + 8.0f, p_min.y + 6.0f), ImVec2(p_min.x + 40.0f, p_min.y + 10.0f), theme.TextColor);
+        window->DrawList->AddRectFilled(ImVec2(p_min.x + 8.0f * scale, p_min.y + 6.0f * scale), ImVec2(p_min.x + 40.0f * scale, p_min.y + 10.0f * scale), theme.TextColor);
 
         // 가짜 UI: 좌측 사이드바 (Sidebar)
-        ImVec2 sidebar_p_max = ImVec2(p_min.x + 30.0f, p_max.y);
-        window->DrawList->AddRectFilled(ImVec2(p_min.x, header_p_max.y + 4.0f), sidebar_p_max, theme.PanelColor, 0.0f);
+        ImVec2 sidebar_p_max = ImVec2(p_min.x + 30.0f * scale, p_max.y);
+        window->DrawList->AddRectFilled(ImVec2(p_min.x, header_p_max.y + 4.0f * scale), sidebar_p_max, theme.PanelColor, 0.0f);
         // 사이드바 안의 가짜 메뉴 아이템들
         for (int j = 0; j < 3; j++) {
-            float sy = header_p_max.y + 12.0f + (j * 12.0f);
-            window->DrawList->AddRectFilled(ImVec2(p_min.x + 6.0f, sy), ImVec2(p_min.x + 24.0f, sy + 4.0f), theme.TextColor);
+            float sy = header_p_max.y + 12.0f * scale + (j * 12.0f * scale);
+            window->DrawList->AddRectFilled(ImVec2(p_min.x + 6.0f * scale, sy), ImVec2(p_min.x + 24.0f * scale, sy + 4.0f * scale), theme.TextColor);
         }
 
         // 가짜 UI: 메인 컨텐츠 영역 패널
-        ImVec2 content_min = ImVec2(p_min.x + 38.0f, header_p_max.y + 12.0f);
-        ImVec2 content_max = ImVec2(p_max.x - 8.0f, p_max.y - 8.0f);
-        window->DrawList->AddRectFilled(content_min, content_max, theme.PanelColor, 4.0f);
+        ImVec2 content_min = ImVec2(p_min.x + 38.0f * scale, header_p_max.y + 12.0f * scale);
+        ImVec2 content_max = ImVec2(p_max.x - 8.0f * scale, p_max.y - 8.0f * scale);
+        window->DrawList->AddRectFilled(content_min, content_max, theme.PanelColor, 4.0f * scale);
 
         // 가짜 UI: Primary Button
-        ImVec2 btn1_min = ImVec2(content_min.x + 8.0f, content_min.y + 8.0f);
-        ImVec2 btn1_max = ImVec2(content_min.x + 40.0f, content_min.y + 20.0f);
-        window->DrawList->AddRectFilled(btn1_min, btn1_max, theme.PrimaryColor, 3.0f);
+        ImVec2 btn1_min = ImVec2(content_min.x + 8.0f * scale, content_min.y + 8.0f * scale);
+        ImVec2 btn1_max = ImVec2(content_min.x + 40.0f * scale, content_min.y + 20.0f * scale);
+        window->DrawList->AddRectFilled(btn1_min, btn1_max, theme.PrimaryColor, 3.0f * scale);
 
         // 가짜 UI: Secondary Button / Badge
-        ImVec2 btn2_min = ImVec2(btn1_max.x + 6.0f, content_min.y + 8.0f);
-        ImVec2 btn2_max = ImVec2(btn2_min.x + 18.0f, content_min.y + 20.0f);
-        window->DrawList->AddRectFilled(btn2_min, btn2_max, theme.SecondaryColor, 3.0f);
+        ImVec2 btn2_min = ImVec2(btn1_max.x + 6.0f * scale, content_min.y + 8.0f * scale);
+        ImVec2 btn2_max = ImVec2(btn2_min.x + 18.0f * scale, content_min.y + 20.0f * scale);
+        window->DrawList->AddRectFilled(btn2_min, btn2_max, theme.SecondaryColor, 3.0f * scale);
 
         // 가짜 UI: 본문 텍스트 줄
         for (int j = 0; j < 2; j++) {
-            float ty = btn1_max.y + 10.0f + (j * 8.0f);
-            float width = (j == 0) ? 35.0f : 20.0f; // 두 번째 줄은 짧게
-            window->DrawList->AddRectFilled(ImVec2(content_min.x + 8.0f, ty), ImVec2(content_min.x + 8.0f + width, ty + 3.0f), theme.TextColor);
+            float ty = btn1_max.y + 10.0f * scale + (j * 8.0f * scale);
+            float width = (j == 0) ? 35.0f * scale : 20.0f * scale; // 두 번째 줄은 짧게
+            window->DrawList->AddRectFilled(ImVec2(content_min.x + 8.0f * scale, ty), ImVec2(content_min.x + 8.0f * scale + width, ty + 3.0f * scale), theme.TextColor);
         }
 
         // 미리보기와 아래 텍스트 사이의 구분선

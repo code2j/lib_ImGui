@@ -800,7 +800,23 @@ bool ImGui::ButtonEx(const char* label, const ImVec2& size_arg, ImGuiButtonFlags
     ImVec2 pos = window->DC.CursorPos;
     if ((flags & ImGuiButtonFlags_AlignTextBaseLine) && style.FramePadding.y < window->DC.CurrLineTextBaseOffset) // Try to vertically align buttons that are smaller/have no padding so that text baseline matches (bit hacky, since it shouldn't be a flag)
         pos.y += window->DC.CurrLineTextBaseOffset - style.FramePadding.y;
-    ImVec2 size = CalcItemSize(size_arg, label_size.x + style.FramePadding.x * 2.0f, label_size.y + style.FramePadding.y * 2.0f);
+    const ImVec2 required = label_size + style.FramePadding * 2.0f;
+    ImVec2 size = CalcItemSize(size_arg, required.x, required.y);
+    // Positive dimensions are minima. Preserve the requested aspect ratio when both are set.
+    if (label_end != label)
+    {
+        if (size_arg.x > 0.0f && size_arg.y > 0.0f)
+        {
+            const float fit = ImMax(required.x / size_arg.x, required.y / size_arg.y);
+            if (fit > 1.0f)
+                size = size_arg * fit;
+        }
+        else
+        {
+            if (size_arg.x > 0.0f) size.x = ImMax(size.x, required.x);
+            if (size_arg.y > 0.0f) size.y = ImMax(size.y, required.y);
+        }
+    }
 
     const ImRect bb(pos, pos + size);
     ItemSize(size, style.FramePadding.y);

@@ -502,7 +502,7 @@ namespace ImGui
     static void ShowMenu()
     {
         // 화면 배율에 맞춰 상단 헤더와 버튼의 크기 및 간격을 정한다.
-        const float scale = ui_content_scale;
+        const float scale = ImGui::GetWidgetScale();
         const float header_height = 76.0f * scale;
         const float button_size = 38.0f * scale;
         const float gap = 6.0f * scale;
@@ -597,7 +597,7 @@ namespace ImGui
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, destructive ? ImVec4(ImColor(181, 65, 66)) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, destructive ? ImVec4(ImColor(145, 51, 48)) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBgActive));
             ImGui::PushStyleColor(ImGuiCol_Text, selected ? ImVec4(1, 1, 1, 1) : ImGui::GetStyleColorVec4(ImGuiCol_Text));
-            const bool pressed = ImGui::IconButton(icon, ImVec2(button_size, button_size), ImGuiButtonFlags_None);
+            const bool pressed = ImGui::Button(icon, ImVec2(button_size, button_size));
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tooltip);
             ImGui::PopStyleColor(4);
@@ -952,7 +952,7 @@ namespace ImGui
             return false;
 
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
-        const float scale = ui_content_scale;
+        const float scale = ImGui::GetWidgetScale();
         ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         ImGui::SetNextWindowSize(ImVec2(620.0f * scale, 390.0f * scale));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * scale);

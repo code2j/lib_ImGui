@@ -85,7 +85,8 @@ void ImGui::ShowLogger(const char *title, bool open)
         return;
 
     LoggerStream& logger = GetLogger();
-    const ImVec2 BUTTON_SIZE = ImVec2(35, 35);
+    const float button_size = 35.0f * ImGui::GetWidgetScale();
+    const ImVec2 BUTTON_SIZE(button_size, button_size);
 
     if (!ImGui::Begin(title)) {
         ImGui::End();
@@ -101,7 +102,7 @@ void ImGui::ShowLogger(const char *title, bool open)
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
 
     // 로그 지우기 버튼
-    if (ImGui::IconButton(ICON_MD_DELETE, BUTTON_SIZE, ImGuiButtonFlags_None)) {
+    if (ImGui::Button(ICON_MD_DELETE, BUTTON_SIZE)) {
         ClearLogger();
     }
 
@@ -117,7 +118,7 @@ void ImGui::ShowLogger(const char *title, bool open)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
     }
 
-    if (ImGui::IconButton(ICON_MD_WRAP_TEXT, BUTTON_SIZE, ImGuiButtonFlags_None)) {
+    if (ImGui::Button(ICON_MD_WRAP_TEXT, BUTTON_SIZE)) {
         logger.auto_scroll = !logger.auto_scroll;
     }
 
