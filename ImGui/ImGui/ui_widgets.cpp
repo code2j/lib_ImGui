@@ -2342,7 +2342,13 @@ bool ImGui::ThemeSelector(int* current_theme)
 
         ImGui::PushID(i);
 
-        const ImGui::ThemePreviewData& theme = themes[i];
+        // 직접 그리는 미리보기에도 상위 패널의 투명도를 적용한다.
+        ImGui::ThemePreviewData theme = themes[i];
+        theme.BgColor = GetColorU32(theme.BgColor);
+        theme.PanelColor = GetColorU32(theme.PanelColor);
+        theme.PrimaryColor = GetColorU32(theme.PrimaryColor);
+        theme.SecondaryColor = GetColorU32(theme.SecondaryColor);
+        theme.TextColor = GetColorU32(theme.TextColor);
         bool is_selected = (*current_theme == i);
 
         // 카드의 Bounding Box 계산
@@ -2421,7 +2427,7 @@ bool ImGui::ThemeSelector(int* current_theme)
         }
 
         // 미리보기와 아래 텍스트 사이의 구분선
-        window->DrawList->AddLine(ImVec2(bb.Min.x, p_max.y), ImVec2(bb.Max.x, p_max.y), IM_COL32(100, 100, 100, 50));
+        window->DrawList->AddLine(ImVec2(bb.Min.x, p_max.y), ImVec2(bb.Max.x, p_max.y), GetColorU32(IM_COL32(100, 100, 100, 50)));
 
         // ==========================================
         // 3. 하단 테마 이름 텍스트

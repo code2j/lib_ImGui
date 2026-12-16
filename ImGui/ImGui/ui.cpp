@@ -804,6 +804,7 @@ namespace ImGui
     ImGui::Begin("##floating_settings", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBackground);
     static float settings_open_progress = 0.0f;
+    static float settings_content_progress = 0.0f;
     static bool settings_open = false;
     // 바깥 클릭은 애니메이션과 그리기 전에 처리해 같은 프레임부터 닫는다.
     if (settings_open && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -815,10 +816,17 @@ namespace ImGui
     if (opening)
         settings_open = true;
     // 버튼과 패널이 같은 애니메이션 값을 사용해 전환 중 빈 프레임이 생기지 않게 한다.
-    const float animation_step = ImGui::GetIO().DeltaTime / (settings_open ? 0.42f : 0.30f);
-    // 클릭 프레임에는 버튼을 유지하고 패널의 실제 콘텐츠 높이를 먼저 계산한다.
-    if (!opening)
-        settings_open_progress = ImClamp(settings_open_progress + (settings_open ? animation_step : -animation_step), 0.0f, 1.0f);
+    const float dt = ImGui::GetIO().DeltaTime;
+    if (!settings_open) {
+        // 닫을 때는 콘텐츠가 흐려지는 동안 패널도 함께 축소한다.
+        settings_open_progress = ImMax(0.0f, settings_open_progress - dt / 0.30f);
+        settings_content_progress = ImMax(0.0f, settings_content_progress - dt / 0.14f);
+    } else if (!opening) {
+        // 클릭 프레임에 높이를 측정하고, 확장이 끝난 뒤 콘텐츠를 표시한다.
+        const float remaining = (1.0f - settings_open_progress) * 0.315f;
+        settings_open_progress = ImMin(1.0f, settings_open_progress + dt / 0.315f);
+        settings_content_progress = ImMin(1.0f, settings_content_progress + ImMax(dt - remaining, 0.0f) / 0.105f);
+    }
     const bool hovered = ImGui::IsItemHovered();
     floating_hover += ((hovered ? 1.0f : 0.0f) - floating_hover) * (1.0f - std::exp(-10.0f * ImGui::GetIO().DeltaTime));
     const float eased = floating_hover * floating_hover * (3.0f - 2.0f * floating_hover);
@@ -829,16 +837,17 @@ namespace ImGui
     // 포커스 변경으로 창 정렬이 바뀌어도 버튼이 가려지지 않도록 최상단에 그린다.
     ImDrawList* floating_draw = ImGui::GetForegroundDrawList();
     const float progress = settings_open_progress;
-    const float button_alpha = settings_open_progress > 0.0f ? 0.0f : 1.0f;
-    const float icon_fade = ImClamp(progress / 0.35f, 0.0f, 1.0f);
+    const float icon_fade = ImClamp(progress / 0.47f, 0.0f, 1.0f);
     const float icon_alpha = 1.0f - icon_fade * icon_fade * (3.0f - 2.0f * icon_fade);
     const float pressed = ImGui::IsItemActive() ? 1.5f : 0.0f;
     const float radius = (22.0f + 2.0f * eased - pressed) * scale;
-    floating_draw->AddCircleFilled(center + ImVec2(0, 2.0f * scale), radius,
-                                   ImGui::GetColorU32(ImVec4(0, 0, 0, 0.18f * button_alpha)));
-    floating_draw->AddCircleFilled(center, radius, ImGui::GetColorU32(ImVec4(color.x, color.y, color.z, color.w * button_alpha)));
-    floating_draw->AddCircle(center, radius - scale,
-                            ImGui::GetColorU32(ImVec4(1, 1, 1, (0.12f + 0.22f * eased) * button_alpha)), 0, scale);
+    const ImVec4 button_border(1, 1, 1, 0.12f + 0.22f * eased);
+    const ImVec2 shadow_center = center + ImVec2(0, 2.0f * scale);
+    if (progress == 0.0f) {
+        floating_draw->AddCircleFilled(shadow_center, radius, ImGui::GetColorU32(ImVec4(0, 0, 0, 0.18f)));
+        floating_draw->AddCircleFilled(center, radius, ImGui::GetColorU32(color));
+        floating_draw->AddCircle(center, radius - scale, ImGui::GetColorU32(button_border), 0, scale);
+    }
     const ImVec2 settings_icon_size = ImGui::CalcTextSize(ICON_MD_SETTINGS);
     floating_draw->AddText(center - settings_icon_size * 0.5f, ImGui::GetColorU32(ImGuiCol_Text, icon_alpha), ICON_MD_SETTINGS);
     if (hovered && !settings_open && settings_open_progress == 0.0f) ImGui::SetTooltip("워크스페이스 설정");
@@ -847,8 +856,7 @@ namespace ImGui
     ImGui::PopStyleVar(2);
 
     if (settings_open || settings_open_progress > 0.0f) {
-        const float p = settings_open_progress;
-        const float t = p * p * p * (p * (p * 6.0f - 15.0f) + 10.0f);
+        const float t = progress * progress * (3.0f - 2.0f * progress);
         // 레이아웃은 우하단에 고정하고 배경과 콘텐츠의 표시 영역만 펼친다.
         const ImVec2 panel_corner = pos + size - ImVec2(floating_margin, floating_margin);
         ImGui::SetNextWindowPos(panel_corner, ImGuiCond_Always, ImVec2(1, 1));
@@ -859,7 +867,8 @@ namespace ImGui
         const ImVec4 window_bg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
         const float luminance = window_bg.x * 0.2126f + window_bg.y * 0.7152f + window_bg.z * 0.0722f;
         const ImVec4 panel_bg = ImLerp(window_bg, luminance < 0.5f ? ImVec4(1, 1, 1, 1) : ImVec4(1, 1, 1, 1), luminance < 0.5f ? 0.07f : 0.65f);
-        const float content_alpha = ImClamp((t - 0.55f) / 0.45f, 0.0f, 1.0f);
+        const float fade = settings_content_progress;
+        const float content_alpha = fade * fade * (3.0f - 2.0f * fade);
         ImGuiWindowFlags panel_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoFocusOnAppearing |
@@ -868,23 +877,22 @@ namespace ImGui
             panel_flags |= ImGuiWindowFlags_NoInputs;
         ImGui::Begin("##settings_panel", nullptr, panel_flags);
 
-        const float width_t = 1.0f - (1.0f - t) * (1.0f - t);
-        const float height_t = t * t * (3.0f - 2.0f * t);
         const ImVec2 final_size = ImGui::GetWindowSize();
-        const ImVec2 animated_size(ImLerp(radius * 2.0f, final_size.x, width_t),
-                                   ImLerp(radius * 2.0f, final_size.y, height_t));
+        const ImVec2 animated_size(ImLerp(radius * 2.0f, final_size.x, t),
+                                   ImLerp(radius * 2.0f, final_size.y, t));
         const ImVec2 panel_max = ImLerp(center + ImVec2(radius, radius), ImGui::GetWindowPos() + final_size, t);
         const ImVec2 panel_min = panel_max - animated_size;
         ImDrawList* panel_draw = ImGui::GetWindowDrawList();
         const float rounding = ImLerp(radius, 12.0f * scale, t);
         const ImVec4 morph_color = ImLerp(color, panel_bg, t);
-        if (p > 0.0f) {
-            panel_draw->PushClipRect(panel_min, panel_max, false);
+        if (progress > 0.0f) {
+            panel_draw->PushClipRectFullScreen();
+            panel_draw->AddCircleFilled(shadow_center, radius, ImGui::GetColorU32(ImVec4(0, 0, 0, 0.18f * icon_alpha)));
             panel_draw->AddRectFilled(panel_min, panel_max, ImGui::GetColorU32(morph_color), rounding);
             const ImVec4 border = ImGui::GetStyleColorVec4(ImGuiCol_Border);
             panel_draw->AddRect(panel_min + ImVec2(0.5f, 0.5f) * scale,
                                 panel_max - ImVec2(0.5f, 0.5f) * scale,
-                                ImGui::GetColorU32(ImLerp(base, border, t)), rounding, 0, scale);
+                                ImGui::GetColorU32(ImLerp(button_border, border, t)), rounding, 0, scale);
             panel_draw->PopClipRect();
         }
         ImGui::PushClipRect(panel_min, panel_max, true);
